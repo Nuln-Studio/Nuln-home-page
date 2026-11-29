@@ -5,9 +5,13 @@
  * Pages 会自动把它映射到 /api/feedback，跟站点一起部署，不用新建 Worker、不用配路由。
  *
  * 绑定 / 环境变量（Pages 项目 → 设置）：
- * - FEEDBACK_KV  KV 命名空间绑定
- * - ADMIN_TOKEN  管理页读取令牌（机密）
- * - WEBHOOK_URL  可选，飞书/钉钉/企业微信群机器人
+ * - FEEDBACK_KV       KV 命名空间绑定
+ * - ADMIN_TOKEN       管理页读取令牌（机密）
+ * - WEBHOOK_URL       可选，飞书/钉钉/企业微信群机器人
+ * - EMAIL_API_TOKEN   可选，Cloudflare Email Sending 的 API Token（机密）
+ * - EMAIL_ACCOUNT_ID  可选，Cloudflare 账户 ID
+ * - EMAIL_FROM        可选，发件地址，需属于已接入 Email Sending 的域名
+ * - NOTIFY_EMAIL      可选，收件地址，默认 nuln_studio0707@163.com，需先验证
  */
 
 const MAX_BODY = 64 * 1024;
@@ -83,7 +87,65 @@ async function submit(request, env, cors) {
   }
 
   await notify(env, record);
+  await notifyEmail(env, record);
   return json({ ok: true, id }, 200, cors);
+}
+
+/**
+ * 用 Cloudflare Email Sending 的 REST API 把反馈发到工坊邮箱。
+ * Free 计划只能发给账号里已验证的收件地址，所以 NOTIFY_EMAIL 要先验证。
+ */
+async function notifyEmail(env, record) {
+  const token = env.EMAIL_API_TOKEN;
+  const account = env.EMAIL_ACCOUNT_ID;
+  if (!token || !account) {
+    return;
+  }
+
+  const to = env.NOTIFY_EMAIL || "nuln_studio0707@163.com";
+  const from = env.EMAIL_FROM || "feedback@nulnstudio.com";
+  const subject = `[Nuitka++ 反馈] ${record.email}`;
+  const text = emailText(record);
+
+  try {
+    const response = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${account}/email/sending/send`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ to, from, subject, text }),
+      },
+    );
+    if (!response.ok) {
+      console.error("email notification failed", response.status, await response.text());
+    }
+  } catch (error) {
+    console.error("email notification error", error);
+  }
+}
+
+function emailText(record) {
+  const lines = [
+    `Nuitka++ ${record.version || ""} 用户反馈`,
+    `时间：${record.at}`,
+    `回信邮箱：${record.email}`,
+    "",
+    "【反馈内容】",
+    record.content,
+    "",
+    "【环境信息】",
+    record.environment || "（未附带）",
+    "",
+    "【打包日志（已脱敏）】",
+    record.log || "（未附带）",
+  ];
+  if (record.risks && record.risks.length) {
+    lines.push("", "【路径提醒】", ...record.risks.map((risk) => `- ${risk}`));
+  }
+  return lines.join("\n");
 }
 
 async function list(request, env, cors) {
