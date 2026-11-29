@@ -33,6 +33,9 @@ export async function onRequest(context) {
     if (request.method === "GET") {
       return await list(request, env, cors);
     }
+    if (request.method === "DELETE") {
+      return await remove(request, env, cors);
+    }
     return json({ ok: false, error: "method not allowed" }, 405, cors);
   } catch (error) {
     console.error("feedback function error", error);
@@ -192,6 +195,30 @@ async function list(request, env, cors) {
   return json({ ok: true, count: items.length, items }, 200, cors);
 }
 
+async function remove(request, env, cors) {
+  const url = new URL(request.url);
+  const token = bearer(request) || (url.searchParams.get("token") || "").trim();
+  if (!env.ADMIN_TOKEN || !safeEqual(token, env.ADMIN_TOKEN)) {
+    return json({ ok: false, error: "unauthorized" }, 401, cors);
+  }
+  if (!env.FEEDBACK_KV) {
+    return json({ ok: false, error: "KV 未绑定" }, 500, cors);
+  }
+
+  const id = clean(url.searchParams.get("id"), 64);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
+    return json({ ok: false, error: "id 不合法" }, 400, cors);
+  }
+
+  const listed = await env.FEEDBACK_KV.list({ prefix: "feedback:", limit: 1000 });
+  const target = listed.keys.find((key) => key.name.endsWith(`:${id}`));
+  if (!target) {
+    return json({ ok: false, error: "没找到这条反馈" }, 404, cors);
+  }
+  await env.FEEDBACK_KV.delete(target.name);
+  return json({ ok: true }, 200, cors);
+}
+
 async function notify(env, record) {
   if (!env.WEBHOOK_URL) {
     return;
@@ -280,33 +307,144 @@ function json(data, status, headers) {
 }
 
 function renderHtml(items) {
-  const rows = items
-    .map(
-      (item) => `<article>
-  <header><strong>${escapeHtml(item.email)}</strong><span>${escapeHtml(item.at)}</span></header>
-  <p>${escapeHtml(item.content)}</p>
-  <details><summary>环境与日志</summary><pre>${escapeHtml(item.environment)}
-
-${escapeHtml(item.log)}</pre></details>
-</article>`,
-    )
-    .join("\n");
-
+  const cards = items.map(renderCard).join("");
+  const empty = '<p class="empty">还没有反馈。桌面端发一条就会出现在这里。</p>';
   return `<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8">
-<title>Nuitka++ 反馈</title>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人民的意见 · Nuln Studio</title>
 <style>
-  body { margin: 0 auto; padding: 24px; max-width: 880px; font: 14px/1.6 "Microsoft YaHei UI", system-ui, sans-serif; color: #23272b; background: #efede7; }
-  h1 { font-size: 20px; }
-  article { margin: 12px 0; padding: 14px 16px; border: 1px solid #d6d0c3; border-radius: 8px; background: #fbfaf6; }
-  article header { display: flex; justify-content: space-between; gap: 16px; color: #5c6368; }
-  article p { white-space: pre-wrap; }
-  pre { padding: 10px; overflow: auto; background: #f4f1e9; font-size: 11px; line-height: 1.5; }
-  details { margin-top: 8px; }
-  summary { cursor: pointer; color: #2e5b84; }
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    max-width: 880px; margin: 0 auto; padding: 56px 24px 72px; background: #fff; color: #111;
+    font: 14px/1.65 -apple-system, "Segoe UI", "MiSans", "Microsoft YaHei UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-bottom: 18px; border-bottom: 1px solid #eee; }
+  h1 { font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; }
+  .meta { color: #9a9a9a; font-size: 12px; }
+  .tools { display: flex; gap: 8px; margin: 20px 0 4px; }
+  #q { flex: 1; height: 36px; padding: 0 12px; border: 1px solid #e4e4e4; border-radius: 8px; font: inherit; background: #fff; }
+  #q:focus { outline: none; border-color: #111; }
+  button { font: inherit; cursor: pointer; border: 1px solid #e4e4e4; background: #fff; border-radius: 8px; padding: 0 12px; height: 36px; color: #333; }
+  button:hover { border-color: #111; color: #111; }
+  .card { padding: 20px 0; border-bottom: 1px solid #f1f1f1; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .mail { border: none; height: auto; padding: 0; font-size: 15px; font-weight: 600; color: #111; }
+  .mail[data-copied]::after { content: " 已复制"; font-size: 12px; font-weight: 400; color: #2e7d32; }
+  .when { flex: none; color: #9a9a9a; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .content { margin: 10px 0 14px; font-size: 15px; white-space: pre-wrap; word-break: break-word; }
+  .card-foot { display: flex; align-items: center; gap: 10px; color: #9a9a9a; font-size: 12px; }
+  .ver { padding: 1px 8px; border: 1px solid #ececec; border-radius: 999px; }
+  .del { margin-left: auto; height: 28px; padding: 0 10px; font-size: 12px; color: #b3261e; border-color: #f0d6d4; }
+  .del:hover { border-color: #b3261e; color: #b3261e; }
+  .del[disabled] { opacity: .5; cursor: default; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: #666; font-size: 12px; }
+  h3 { margin: 14px 0 6px; font-size: 12px; font-weight: 500; color: #9a9a9a; }
+  pre {
+    padding: 12px; border: 1px solid #f0f0f0; border-radius: 8px; background: #fafafa;
+    font: 12px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .risks { padding-left: 18px; font-size: 12px; color: #b3261e; }
+  .empty { padding: 56px 0; text-align: center; color: #9a9a9a; }
+  .foot { margin-top: 40px; text-align: center; font-size: 12px; color: #c4c4c4; }
+  @media (max-width: 520px) { body { padding: 32px 16px 48px; } .top { display: block; } .meta { margin-top: 6px; } }
 </style>
-<h1>Nuitka++ 反馈（${items.length}）</h1>
-${rows || "<p>还没有反馈。</p>"}`;
+</head>
+<body>
+<header class="top">
+  <h1>人民的意见</h1>
+  <p class="meta">${items.length} 条 · 保留 1 年</p>
+</header>
+<div class="tools">
+  <input id="q" type="search" placeholder="搜邮箱、内容、日志……" autocomplete="off">
+  <button id="reload" type="button">刷新</button>
+</div>
+<main id="list">${cards || empty}</main>
+<p class="foot">Nuln Studio · 只有带 ADMIN_TOKEN 的地址能看到这一页</p>
+<script>
+(function () {
+  var token = new URLSearchParams(location.search).get("token") || "";
+  var q = document.getElementById("q");
+  q.addEventListener("input", function () {
+    var term = q.value.trim().toLowerCase();
+    document.querySelectorAll(".card").forEach(function (card) {
+      card.hidden = term !== "" && card.textContent.toLowerCase().indexOf(term) === -1;
+    });
+  });
+  document.querySelectorAll(".mail").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(btn.getAttribute("data-mail") || "").then(function () {
+        btn.setAttribute("data-copied", "1");
+        setTimeout(function () { btn.removeAttribute("data-copied"); }, 1400);
+      });
+    });
+  });
+  document.querySelectorAll(".when").forEach(function (el) {
+    var at = el.getAttribute("data-at");
+    var date = new Date(at);
+    if (!isNaN(date.getTime())) {
+      el.title = at;
+      el.textContent = date.toLocaleString("zh-CN", { hour12: false });
+    }
+  });
+  document.querySelectorAll(".del").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var card = btn.closest(".card");
+      if (!confirm("删除这条反馈？删掉就找不回来了。")) return;
+      btn.disabled = true;
+      fetch("/api/feedback?id=" + encodeURIComponent(card.getAttribute("data-id")), {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + token }
+      }).then(function (res) { return res.json(); }).then(function (data) {
+        if (data.ok) {
+          card.remove();
+        } else {
+          btn.disabled = false;
+          alert(data.error || "删除失败");
+        }
+      }).catch(function () {
+        btn.disabled = false;
+        alert("删除失败，检查网络");
+      });
+    });
+  });
+  document.getElementById("reload").addEventListener("click", function () { location.reload(); });
+})();
+</script>
+</body>
+</html>`;
+}
+
+function renderCard(item) {
+  const risks = (item.risks || []).map((risk) => `<li>${escapeHtml(risk)}</li>`).join("");
+  const logTag = item.log_kept ? `日志 ${item.log_kept}/${item.log_total} 行` : "未附带日志";
+  return `<article class="card" data-id="${escapeHtml(item.id)}">
+  <div class="card-head">
+    <button class="mail" type="button" data-mail="${escapeHtml(item.email)}" title="点击复制邮箱">${escapeHtml(item.email)}</button>
+    <span class="when" data-at="${escapeHtml(item.at)}">${escapeHtml(item.at)}</span>
+  </div>
+  <p class="content">${escapeHtml(item.content)}</p>
+  <div class="card-foot">
+    <span class="ver">${escapeHtml(item.version || "未知版本")}</span>
+    <span>${escapeHtml(logTag)}</span>
+    <button class="del" type="button">删除</button>
+  </div>
+  <details>
+    <summary>环境信息与日志</summary>
+    <h3>环境</h3>
+    <pre>${escapeHtml(item.environment || "（未附带）")}</pre>
+    <h3>日志（已脱敏）</h3>
+    <pre>${escapeHtml(item.log || "（未附带）")}</pre>
+    ${risks ? `<h3>路径提醒</h3><ul class="risks">${risks}</ul>` : ""}
+  </details>
+</article>`;
 }
 
 function escapeHtml(value) {
