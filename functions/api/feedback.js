@@ -345,14 +345,22 @@ function renderHtml(items) {
     color: #5c6b7a; text-transform: uppercase;
   }
   .nav-item {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    display: flex; align-items: center; gap: 10px;
     padding: 9px 12px; border-radius: 6px; color: #c9d1d9; text-decoration: none; font-size: 13px;
   }
   .nav-item:hover { background: rgba(255,255,255,.06); color: #fff; }
-  .nav-item.active { background: var(--primary); color: #fff; }
+  .nav-item.active { background: var(--primary); color: rgba(255,255,255,.62); }
+  .nav-mark {
+    width: 26px; height: 26px; border-radius: 7px; flex: none;
+    display: grid; place-items: center;
+    background: #fff; color: var(--primary);
+    font-size: 15px; font-weight: 700; line-height: 1;
+  }
+  .nav-label { flex: 1; min-width: 0; white-space: nowrap; font-size: 13px; }
+  .nav-label b { font-weight: 700; color: #fff; letter-spacing: .04em; }
   .nav-item em {
     font-style: normal; font-size: 11px; padding: 1px 7px;
-    border-radius: 9px; background: rgba(255,255,255,.16);
+    border-radius: 9px; background: rgba(255,255,255,.16); color: #fff;
   }
   .side-foot {
     margin-top: auto; padding: 14px 18px; font-size: 11px; color: #5c6b7a;
@@ -482,7 +490,11 @@ function renderHtml(items) {
     <div class="brand"><span class="logo">N</span>Nuln Studio</div>
     <nav class="nav">
       <div class="nav-title">反馈</div>
-      <a class="nav-item active" href="#">人民的意见 <em id="nav-count">0</em></a>
+      <a class="nav-item active" href="#">
+        <span class="nav-mark" aria-hidden="true">人</span>
+        <span class="nav-label"><b>人民</b>的意见</span>
+        <em id="nav-count">0</em>
+      </a>
     </nav>
     <div class="side-foot">Nuitka++ 反馈控制台</div>
   </aside>
