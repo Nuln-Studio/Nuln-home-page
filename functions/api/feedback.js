@@ -87,8 +87,8 @@ async function submit(request, env, cors) {
   }
 
   await notify(env, record);
-  await notifyEmail(env, record);
-  return json({ ok: true, id }, 200, cors);
+  const mail = await notifyEmail(env, record);
+  return json({ ok: true, id, mail }, 200, cors);
 }
 
 /**
@@ -99,7 +99,7 @@ async function notifyEmail(env, record) {
   const token = env.EMAIL_API_TOKEN;
   const account = env.EMAIL_ACCOUNT_ID;
   if (!token || !account) {
-    return;
+    return "skipped";
   }
 
   const to = env.NOTIFY_EMAIL || "nuln_studio0707@163.com";
@@ -120,11 +120,28 @@ async function notifyEmail(env, record) {
       },
     );
     if (!response.ok) {
-      console.error("email notification failed", response.status, await response.text());
+      const detail = await response.text();
+      console.error("email notification failed", response.status, detail);
+      return `failed ${response.status} ${errorCode(detail)}`.trim();
     }
+    return "sent";
   } catch (error) {
     console.error("email notification error", error);
+    return "failed network";
   }
+}
+
+function errorCode(text) {
+  try {
+    const parsed = JSON.parse(text);
+    const first = parsed && Array.isArray(parsed.errors) ? parsed.errors[0] : null;
+    if (first) {
+      return String(first.message || first.code || "").slice(0, 80);
+    }
+  } catch {
+    // 不是 JSON，退回原文
+  }
+  return String(text || "").slice(0, 80);
 }
 
 function emailText(record) {
