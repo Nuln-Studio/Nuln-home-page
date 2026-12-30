@@ -1,0 +1,162 @@
+/* 小N 吉祥物 —— 主页左栏常驻，点一下说话 */
+.mascot-card {
+    position: relative;
+    margin-top: clamp(16px, 4vh, 48px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+/* 头顶气泡 */
+.mascot-bubble {
+    position: absolute;
+    top: -2px;
+    left: 192px;
+    max-width: 132px;
+    padding: 7px 11px;
+    background: #fff;
+    border: 1px solid #eceef2;
+    border-radius: 12px;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07);
+    color: #334155;
+    font-size: 12.5px;
+    line-height: 1.45;
+    letter-spacing: 0.02em;
+    white-space: pre-wrap;
+    word-break: break-word;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(5px) scale(0.94);
+    transform-origin: 0% 50%;
+    transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+
+.mascot-bubble.is-on {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.mascot-bubble::after {
+    content: "";
+    position: absolute;
+    left: -5px;
+    top: 14px;
+    width: 8px;
+    height: 8px;
+    background: #fff;
+    border-left: 1px solid #eceef2;
+    border-bottom: 1px solid #eceef2;
+    border-radius: 1px;
+    transform: rotate(45deg);
+}
+
+.mascot-stage {
+    position: relative;
+    width: min(205px, 30vh);
+    height: min(205px, 30vh);
+    cursor: pointer;
+    outline: none;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    animation: mascotFloat 6s ease-in-out infinite;
+}
+
+.mascot-stage::before {
+    content: "";
+    position: absolute;
+    inset: 6% -12% -6% -12%;
+    background: radial-gradient(circle at 50% 60%, rgba(56, 189, 248, 0.28) 0%, rgba(139, 92, 246, 0.14) 45%, transparent 72%);
+    filter: blur(18px);
+    border-radius: 50%;
+    z-index: -1;
+    pointer-events: none;
+}
+
+.mascot-stage.is-ready {
+    opacity: 1;
+}
+
+.mascot-stage:focus-visible {
+    border-radius: 28px;
+    box-shadow: 0 0 0 3px rgba(108, 92, 231, 0.35);
+}
+
+.mascot-stage .x-sprite {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: contain;
+    transform-origin: 50% 86%;
+    pointer-events: none;
+    user-select: none;
+    filter: drop-shadow(0 16px 20px rgba(15, 23, 42, 0.10));
+}
+
+@keyframes mascotFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+}
+
+.mascot-caption {
+    font-family: monospace;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    color: #94a3b8;
+}
+
+.mascot-caption b {
+    font-family: -apple-system, "Segoe UI", "MiSans", sans-serif;
+    font-weight: 700;
+    color: #111;
+    letter-spacing: 0;
+}
+
+/* 矮屏：把上方留白收一收，保证小N进页面就是完整的 */
+@media (max-height: 840px) {
+    .split-container { padding-top: 52px; }
+    .hero-desc { margin-bottom: 22px; }
+    .hero-en { margin-bottom: 18px; }
+}
+
+@media (max-height: 730px) {
+    .mascot-stage { width: min(205px, 24vh); height: min(205px, 24vh); }
+}
+
+@media (max-width: 860px) {
+    .mascot-card {
+        align-items: center;
+        margin-top: 36px;
+    }
+    .mascot-stage {
+        width: 150px;
+        height: 150px;
+    }
+    .mascot-bubble {
+        top: -30px;
+        left: 50%;
+        margin-left: -66px;
+        transform-origin: 50% 100%;
+        text-align: center;
+    }
+    .mascot-bubble::after {
+        left: 50%;
+        top: auto;
+        bottom: -5px;
+        margin-left: -4px;
+        border: none;
+        border-right: 1px solid #eceef2;
+        border-bottom: 1px solid #eceef2;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mascot-stage {
+        animation: none;
+        transition: none;
+    }
+}

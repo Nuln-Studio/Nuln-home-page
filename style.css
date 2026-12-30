@@ -69,10 +69,8 @@ body {
 
 .hero-side { 
     flex: 0 0 360px; 
-    position: sticky; 
-    top: 140px; 
-    height: fit-content; 
     position: relative;
+    height: fit-content;
 }
 
 .hero-side::before {
